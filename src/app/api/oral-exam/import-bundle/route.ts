@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { getDataDir } from "@/lib/db";
+import { pruneImportBackups } from "@/lib/db-backups";
 import { getSession } from "@/lib/session";
 import { readTarGz } from "@/lib/tar-gz";
 
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest) {
   }
 
   const dataDir = getDataDir();
+  // 取り込みのたびにDBの控えが増えるので、前後で古いものを削除する
+  pruneImportBackups(dataDir);
   for (const figure of figures) {
     const target = path.join(dataDir, figure.name);
     await mkdir(path.dirname(target), { recursive: true });
@@ -74,6 +77,7 @@ export async function POST(request: NextRequest) {
     child.on("close", (code) => resolve({ code, output }));
     child.on("error", (error) => resolve({ code: 1, output: String(error) }));
   });
+  pruneImportBackups(dataDir);
   // node:sqlite の試験機能の警告は結果に関係ないので省く
   const log = result.output
     .split("\n")

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { pruneImportBackups } from "@/lib/db-backups";
 import { demoStudent, demoStudentQaHistory, students } from "@/lib/mock-data";
 import { demoOralExamBookSeed, reviewSampleBookSeed } from "@/lib/oral-exam-mock";
 import { isDue, questionKind, speedLabel } from "@/lib/oral-exam-mastery";
@@ -55,6 +56,19 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export function getDataDir(): string {
   return DATA_DIR;
+}
+
+// ディスクが満杯だと下の初期化の書き込みも失敗するため、DBを開く前に古い控えを片付ける。
+// 開発機の控えは消さないよう、本番の起動時だけ行う。
+if (process.env.NODE_ENV === "production" && !isProductionBuild) {
+  try {
+    const removed = pruneImportBackups(DATA_DIR);
+    const disk = fs.statfsSync(DATA_DIR);
+    const freeMb = Math.round((disk.bavail * disk.bsize) / 1024 / 1024);
+    console.log(`保存先の空き容量: ${freeMb}MB（古い控えを${removed.length}件削除）`);
+  } catch (error) {
+    console.error("古い控えの整理に失敗しました", error);
+  }
 }
 
 // node:sqlite is built into Node — no native addon / node-gyp build step,
@@ -2559,9 +2573,16 @@ export function backupDatabaseIfDue(): string | null {
   }
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   const target = path.join(dir, `app-${stamp}.db`);
-  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
-  for (const old of [...files, path.basename(target)].slice(0, -BACKUP_KEEP)) {
+  // 容量を先に空けてから書き出す（今回の1件を足して BACKUP_KEEP 件になる）。
+  for (const old of files.slice(0, -(BACKUP_KEEP - 1))) {
     fs.rmSync(path.join(dir, old), { force: true });
+  }
+  try {
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  } catch (error) {
+    // 途中で失敗した壊れた控えは、容量を使うだけなので残さない。
+    fs.rmSync(target, { force: true });
+    throw error;
   }
   return target;
 }
