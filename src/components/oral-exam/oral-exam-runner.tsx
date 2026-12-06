@@ -178,6 +178,8 @@ function RangeSelect({
   );
 }
 
+type FilterMode = "all" | "chapter" | "type" | "page" | "number";
+
 type Stage = "loading" | "no-books" | "idle" | "active" | "feedback" | "complete" | "all-clear";
 
 interface DailyCandidate {
@@ -226,6 +228,8 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
     typeStart: "",
     typeEnd: "",
   });
+  // 絞り込み方。1つ選ぶと、その選択欄だけを出す。
+  const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [stage, setStage] = useState<Stage>("loading");
   const [dailySource, setDailySource] = useState<DailySource | null>(null);
   const [dailySelected, setDailySelected] = useState<Set<string>>(new Set());
@@ -661,6 +665,22 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
               : selectedTypes.flatMap((type) => selectedFilterOptions.typeNumbers[type] ?? []),
           ),
         ].sort((a, b) => a - b);
+  // この参考書で使える絞り込み方（データがあるものだけ）
+  const filterModes: { value: FilterMode; label: string }[] = [
+    { value: "all", label: "全部" },
+    ...(selectedFilterOptions && selectedFilterOptions.chapters.length > 0 ? [{ value: "chapter" as const, label: "章" }] : []),
+    ...(selectedFilterOptions && hasProblemTypes ? [{ value: "type" as const, label: typesNeedChapter ? "種類" : "科目" }] : []),
+    ...(selectedFilterOptions && selectedFilterOptions.pages.length > 0 ? [{ value: "page" as const, label: "ページ" }] : []),
+    ...(selectedFilterOptions && selectedFilterOptions.questionCount > 0 && numberOptions.length > 0
+      ? [{ value: "number" as const, label: onlyPageTypes ? "ページ番号" : "問題番号" }]
+      : []),
+  ];
+
+  function changeFilterMode(mode: FilterMode) {
+    setFilterMode(mode);
+    setFilters({ pageStart: "", pageEnd: "", questionStart: "", questionEnd: "", chapterStart: "", chapterEnd: "", typeStart: "", typeEnd: "" });
+  }
+
   const correctCount = sessionLog.filter((r) => r.attempt.isCorrect).length;
 
   return (
@@ -772,7 +792,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                                   : ""}
                               </span>
                             </span>
-                            <span className="mt-1 line-clamp-2 block text-body-sm text-ivory-200">{candidate.prompt}</span>
+                            <span className="mt-1 line-clamp-2 block break-words text-body-sm text-ivory-200 [overflow-wrap:anywhere]">{candidate.prompt}</span>
                           </span>
                         </button>
                       </li>
@@ -791,11 +811,11 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                 value={selectedBookId}
                 onValueChange={(v) => {
                   setSelectedBookId(v as string);
-                  setFilters({ pageStart: "", pageEnd: "", questionStart: "", questionEnd: "", chapterStart: "", chapterEnd: "", typeStart: "", typeEnd: "" });
+                  changeFilterMode("all");
                   setStage("idle");
                 }}
               >
-                <SelectTrigger className="h-10 w-72">
+                <SelectTrigger className="h-10 w-72 max-w-full">
                   <SelectValue placeholder="参考書を選択">
                     {() => books.find((b) => b.id === selectedBookId)?.title ?? "参考書を選択"}
                   </SelectValue>
@@ -831,28 +851,46 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
           <div className="mt-5 border-t border-border pt-5">
             <p className="text-caption text-slate-400">出題範囲</p>
             <div className="mt-2 flex flex-col gap-4">
-              {/* 章・種類（科目）・ページ・問題番号は、それぞれ「開始〜終了」で範囲を指定でき、指定したものすべてに当てはまる問題を出す */}
-              {selectedFilterOptions && selectedFilterOptions.chapters.length > 0 && (
+              {/* 絞り込み方を1つ選ぶと、その参考書の章・種類・ページ・番号から選べる */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-caption text-slate-500">絞り込み方</span>
+                <div className="flex flex-wrap gap-2">
+                  {filterModes.map((mode) => (
+                    <button
+                      key={mode.value}
+                      type="button"
+                      onClick={() => changeFilterMode(mode.value)}
+                      className={`h-9 rounded-md border px-4 text-body-sm ${filterMode === mode.value ? "border-gold-500 bg-gold-500/10 text-gold-400" : "border-border text-slate-400"}`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {filterMode === "all" && (
+                <p className="text-body-sm text-slate-400">この参考書のすべての問題から出題します。</p>
+              )}
+              {filterMode === "chapter" && selectedFilterOptions && (
                 <RangeSelect
                   label="章"
                   allLabel="すべての章"
                   options={selectedFilterOptions.chapters.map((chapter) => ({ value: chapter, label: chapter }))}
                   start={filters.chapterStart}
                   end={filters.chapterEnd}
-                  onChange={(chapterStart, chapterEnd) => setFilters((current) => ({ ...current, chapterStart, chapterEnd, questionStart: "", questionEnd: "" }))}
+                  onChange={(chapterStart, chapterEnd) => setFilters((current) => ({ ...current, chapterStart, chapterEnd }))}
                 />
               )}
-              {selectedFilterOptions && hasProblemTypes && (
+              {filterMode === "type" && selectedFilterOptions && (
                 <RangeSelect
                   label={typesNeedChapter ? "種類" : "科目"}
                   allLabel={typesNeedChapter ? "すべての種類" : "すべての科目"}
                   options={selectedFilterOptions.types.map((type) => ({ value: type, label: type }))}
                   start={filters.typeStart}
                   end={filters.typeEnd}
-                  onChange={(typeStart, typeEnd) => setFilters((current) => ({ ...current, typeStart, typeEnd, questionStart: "", questionEnd: "" }))}
+                  onChange={(typeStart, typeEnd) => setFilters((current) => ({ ...current, typeStart, typeEnd }))}
                 />
               )}
-              {selectedFilterOptions && selectedFilterOptions.pages.length > 0 && (
+              {filterMode === "page" && selectedFilterOptions && (
                 <RangeSelect
                   label="ページ"
                   allLabel="全ページ"
@@ -862,7 +900,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                   onChange={(pageStart, pageEnd) => setFilters((current) => ({ ...current, pageStart, pageEnd }))}
                 />
               )}
-              {selectedFilterOptions && selectedFilterOptions.questionCount > 0 && numberOptions.length > 0 && (
+              {filterMode === "number" && (
                 <RangeSelect
                   label={onlyPageTypes ? "ページ番号" : "問題番号"}
                   allLabel={onlyPageTypes ? "全ページ" : "全問題"}
@@ -966,7 +1004,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     </Button>
                   </div>
                 </div>
-                <p className="mt-2 text-body leading-relaxed text-ivory-100">
+                <p className="mt-2 break-words text-body leading-relaxed text-ivory-100 [overflow-wrap:anywhere]">
                   {currentQuestion.prompt}
                 </p>
                 {currentQuestion.figures && currentQuestion.figures.length > 0 && (
@@ -1047,15 +1085,15 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     }}
                   >
                     <TabsList className="mb-4 grid w-full grid-cols-3">
-                      <TabsTrigger value="keyboard">
+                      <TabsTrigger value="keyboard" className="gap-1 px-1 text-xs sm:text-sm">
                         <Keyboard className="size-3.5" strokeWidth={1.75} />
                         キーボード
                       </TabsTrigger>
-                      <TabsTrigger value="voice">
+                      <TabsTrigger value="voice" className="gap-1 px-1 text-xs sm:text-sm">
                         <Mic className="size-3.5" strokeWidth={1.75} />
                         音声入力
                       </TabsTrigger>
-                      <TabsTrigger value="handwriting">
+                      <TabsTrigger value="handwriting" className="gap-1 px-1 text-xs sm:text-sm">
                         <PenLine className="size-3.5" strokeWidth={1.75} />
                         手書き
                       </TabsTrigger>
@@ -1166,8 +1204,8 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                   <div
                     className={
                       result.attempt.isCorrect
-                        ? "flex items-center gap-2 rounded-lg border border-sage-500/25 bg-sage-500/[0.08] px-4 py-3"
-                        : "flex items-center gap-2 rounded-lg border border-crimson-500/25 bg-crimson-500/[0.08] px-4 py-3"
+                        ? "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-sage-500/25 bg-sage-500/[0.08] px-4 py-3"
+                        : "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-crimson-500/25 bg-crimson-500/[0.08] px-4 py-3"
                     }
                   >
                     {result.attempt.isCorrect ? (
@@ -1238,7 +1276,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     </div>
                   )}
 
-                  <p className="text-body leading-relaxed text-ivory-100">
+                  <p className="break-words text-body leading-relaxed text-ivory-100 [overflow-wrap:anywhere]">
                     {result.attempt.evaluation}
                   </p>
 
@@ -1249,7 +1287,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                       </p>
                       <ul className="mt-2 flex flex-col gap-1.5">
                         {result.attempt.strengths.map((item) => (
-                          <li key={item} className="text-body-sm text-slate-200">
+                          <li key={item} className="break-words text-body-sm text-slate-200 [overflow-wrap:anywhere]">
                             ・{item}
                           </li>
                         ))}
@@ -1261,7 +1299,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                       </p>
                       <ul className="mt-2 flex flex-col gap-1.5">
                         {result.attempt.improvements.map((item) => (
-                          <li key={item} className="text-body-sm text-slate-200">
+                          <li key={item} className="break-words text-body-sm text-slate-200 [overflow-wrap:anywhere]">
                             ・{item}
                           </li>
                         ))}
@@ -1332,8 +1370,8 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     onClick={() => toggleHistoryExpanded(entry.id)}
                     className="flex w-full flex-col gap-1 text-left"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-caption font-medium tracking-[0.04em] text-gold-400/80">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-words text-caption font-medium tracking-[0.04em] text-gold-400/80 [overflow-wrap:anywhere]">
                         {entry.bookTitle}
                         {entry.problemNumber !== null ? ` ・ 問題 ${entry.problemNumber}${entry.subLabel ? ` ${entry.subLabel}` : ""}` : ""}
                         {entry.category ? ` ・ ${entry.category}` : ""}
@@ -1359,7 +1397,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     >
                       {entry.questionPrompt}
                     </p>
-                    <div className="flex items-center gap-2 text-caption text-slate-500">
+                    <div className="flex flex-wrap items-center gap-x-2 text-caption text-slate-500">
                       {entry.isCorrect ? (
                         <span className="text-sage-500">正解</span>
                       ) : (
@@ -1377,7 +1415,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                   {isExpanded && (
                     <div className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-navy-800/60 p-3.5">
                       {entry.answerText && (
-                        <p className="text-body-sm text-slate-300">
+                        <p className="break-words text-body-sm text-slate-300 [overflow-wrap:anywhere]">
                           あなたの回答: {entry.answerText}
                         </p>
                       )}
@@ -1390,7 +1428,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                         />
                       )}
                       {entry.evaluation && (
-                        <p className="text-body-sm leading-relaxed text-ivory-200">
+                        <p className="break-words text-body-sm leading-relaxed text-ivory-200 [overflow-wrap:anywhere]">
                           {entry.evaluation}
                         </p>
                       )}
@@ -1403,7 +1441,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                               </p>
                               <ul className="mt-1.5 flex flex-col gap-1">
                                 {entry.strengths.map((item) => (
-                                  <li key={item} className="text-caption text-slate-300">
+                                  <li key={item} className="break-words text-caption text-slate-300 [overflow-wrap:anywhere]">
                                     ・{item}
                                   </li>
                                 ))}
@@ -1417,7 +1455,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                               </p>
                               <ul className="mt-1.5 flex flex-col gap-1">
                                 {entry.improvements.map((item) => (
-                                  <li key={item} className="text-caption text-slate-300">
+                                  <li key={item} className="break-words text-caption text-slate-300 [overflow-wrap:anywhere]">
                                     ・{item}
                                   </li>
                                 ))}
@@ -1427,7 +1465,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                         </div>
                       )}
                       {entry.teacherComment && (
-                        <p className="text-caption text-gold-400">
+                        <p className="break-words text-caption text-gold-400 [overflow-wrap:anywhere]">
                           講師コメント: {entry.teacherComment}
                         </p>
                       )}
