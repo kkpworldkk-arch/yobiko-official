@@ -62,6 +62,7 @@ export function ImportBundleDialog({ bookTitles }: { bookTitles: string[] }) {
           <DialogDescription>
             問題データ（.txt）と図をまとめた .tar.gz を送ると、選んだ参考書の問題を入れ替えます。
             図の対応表（.json）と図をまとめたものなら、参考書の選択に関係なく、既存の問題に図だけを付けます。
+            問題の直し（.patch.json）をまとめたものなら、参考書の選択に関係なく、指定した問題だけを書き換えます。
             どちらも、書き換える前にデータベースのバックアップが自動で作られ、生徒の習熟度は残ります。
           </DialogDescription>
         </DialogHeader>

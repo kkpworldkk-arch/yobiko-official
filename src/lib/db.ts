@@ -1501,6 +1501,43 @@ export function upsertMastery(mastery: OralExamMastery): void {
   );
 }
 
+// 「順番通り」の並び。基本は登録順（order_index）だが、あとから追加した小問や例題は登録の末尾に
+// 付くため、そのままだと「38(2)が46の後に出る」ように本の順序とずれる。
+// 種類（数学I・数学A など）の登場順 → 問題番号 → 小問、の順に並べ直す。
+// 章ごとに番号が1から振り直される本（同じ種類・番号・小問が複数ある）は番号で並べられないので登録順のままにする。
+const SUB_LABEL_COLLATOR = new Intl.Collator("ja", { numeric: true });
+
+function sortSequentially(items: OralExamQueueItem[]): OralExamQueueItem[] {
+  const byRegistration = (a: OralExamQueueItem, b: OralExamQueueItem) => a.question.orderIndex - b.question.orderIndex;
+  const seen = new Set<string>();
+  let canSortByNumber = true;
+  for (const { question } of items) {
+    if (question.problemNumber === null) {
+      canSortByNumber = false;
+      break;
+    }
+    const key = `${question.problemType}|${question.problemNumber}|${question.subLabel}`;
+    if (seen.has(key)) {
+      canSortByNumber = false;
+      break;
+    }
+    seen.add(key);
+  }
+  if (!canSortByNumber) return items.sort(byRegistration);
+
+  const typeRank = new Map<string, number>();
+  for (const item of [...items].sort(byRegistration)) {
+    if (!typeRank.has(item.question.problemType)) typeRank.set(item.question.problemType, typeRank.size);
+  }
+  return items.sort(
+    (a, b) =>
+      (typeRank.get(a.question.problemType) ?? 0) - (typeRank.get(b.question.problemType) ?? 0) ||
+      (a.question.problemNumber ?? 0) - (b.question.problemNumber ?? 0) ||
+      SUB_LABEL_COLLATOR.compare(a.question.subLabel, b.question.subLabel) ||
+      byRegistration(a, b),
+  );
+}
+
 function shuffledQueueItems(
   studentId: string,
   bookId: string,
@@ -1518,7 +1555,7 @@ function shuffledQueueItems(
   // 生徒が教材を自由に選ぶ運用では、毎回同じ問題を固定順で出さず、
   // 習熟度情報を添えた全問題からランダムに選ぶ。順番通り指定のときは登録順のまま返す。
   if (order === "sequential") {
-    return items.sort((a, b) => a.question.orderIndex - b.question.orderIndex);
+    return sortSequentially(items);
   }
   for (let index = items.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1));

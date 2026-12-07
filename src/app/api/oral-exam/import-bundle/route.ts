@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 const FIGURE_PATTERN = /^oral-exam-figures\/[\w-]+\/[\w.-]+\.(?:png|jpg|jpeg|webp)$/i;
 const TEMPLATE_PATTERN = /^[\w.-]+\.txt$/;
-const FIGURE_MAP_PATTERN = /^[\w.-]+\.json$/;
+const PATCH_PATTERN = /^[\w.-]+\.patch\.json$/;
+const FIGURE_MAP_PATTERN = /^(?![\w.-]*\.patch\.json$)[\w.-]+\.json$/;
 
 // 参考書の問題データ（手入力テンプレート）または図の対応表と、図をまとめた .tar.gz を受け取り、
 // 図を DATA_DIR/oral-exam-figures に置いてから、問題の入れ替え（import-manual-book.mjs）か
@@ -42,16 +43,27 @@ export async function POST(request: NextRequest) {
   const templates = entries.filter((entry) => TEMPLATE_PATTERN.test(entry.name));
   // 問題データ（.txt）があれば問題を入れ替え、図の対応表（.json）だけなら既存の問題に図を付ける
   const figureMaps = entries.filter((entry) => FIGURE_MAP_PATTERN.test(entry.name));
-  const mode = templates.length === 1 ? "template" : figureMaps.length === 1 && templates.length === 0 ? "figures" : null;
+  // 問題の直し（.patch.json）があれば、参考書の中の指定した問題だけを書き換える
+  const patches = entries.filter((entry) => PATCH_PATTERN.test(entry.name));
+  const mode =
+    patches.length === 1 && templates.length === 0 && figureMaps.length === 0
+      ? "patch"
+      : templates.length === 1 && patches.length === 0
+        ? "template"
+        : figureMaps.length === 1 && templates.length === 0 && patches.length === 0
+          ? "figures"
+          : null;
   if (!mode) {
-    return NextResponse.json({ error: "問題データ（.txt）か図の対応表（.json）が、ちょうど1つ入っている必要があります" }, { status: 400 });
+    return NextResponse.json({ error: "問題データ（.txt）・図の対応表（.json）・問題の直し（.patch.json）のどれか1つだけが入っている必要があります" }, { status: 400 });
   }
   if (mode === "template" && !bookTitle) {
     return NextResponse.json({ error: "参考書を指定してください" }, { status: 400 });
   }
-  const source = mode === "template" ? templates[0] : figureMaps[0];
+  const source = mode === "template" ? templates[0] : mode === "patch" ? patches[0] : figureMaps[0];
 
-  const scriptPath = path.join(process.cwd(), "scripts", mode === "template" ? "import-manual-book.mjs" : "set-oral-exam-figures.mjs");
+  const scriptName =
+    mode === "template" ? "import-manual-book.mjs" : mode === "patch" ? "apply-question-patch.mjs" : "set-oral-exam-figures.mjs";
+  const scriptPath = path.join(process.cwd(), "scripts", scriptName);
   if (!existsSync(scriptPath)) {
     return NextResponse.json({ error: `取り込みスクリプトが見つかりません: ${scriptPath}` }, { status: 500 });
   }
