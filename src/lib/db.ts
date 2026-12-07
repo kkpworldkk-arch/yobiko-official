@@ -1381,6 +1381,24 @@ export function assignOralExamBook(studentId: string, bookId: string): OralExamA
   return { id, studentId, bookId, assignedAt };
 }
 
+// 問題の入っているすべての参考書を、この生徒に割り当てる（割り当て済みはそのまま）。
+export function assignAllOralExamBooks(studentId: string): { added: number; total: number } {
+  const books = db
+    .prepare(
+      `SELECT id FROM oral_exam_books b
+       WHERE EXISTS (SELECT 1 FROM oral_exam_questions q WHERE q.book_id = b.id)`,
+    )
+    .all() as { id: string }[];
+  let added = 0;
+  for (const book of books) {
+    if (!isBookAssignedToStudent(studentId, book.id)) {
+      assignOralExamBook(studentId, book.id);
+      added += 1;
+    }
+  }
+  return { added, total: books.length };
+}
+
 export function unassignOralExamBook(studentId: string, bookId: string): void {
   db.prepare(
     "DELETE FROM oral_exam_assignments WHERE student_id = ? AND book_id = ?",

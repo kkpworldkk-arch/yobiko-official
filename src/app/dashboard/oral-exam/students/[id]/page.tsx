@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound as nextNotFound } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import { MagnitudeBarList } from "@/components/magnitude-bar-list";
+import { AssignAllBooksButton } from "@/components/oral-exam/assign-all-books-button";
 import { AttemptCommentEditor } from "@/components/oral-exam/attempt-comment-editor";
 import {
   getAssignedBooksForStudent,
@@ -90,13 +91,16 @@ export default async function OralExamStudentProgressPage({
         口頭試問トップに戻る
       </Link>
 
-      <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+       <div className="min-w-0">
         <h1 className="text-h1 text-ivory-100">{student.name} 様の口頭試問状況</h1>
         <p className="mt-1 text-body-sm text-slate-400">
           {assignedBooks.length > 0
             ? `割り当て中: ${assignedBooks.map((b) => b.title).join("、")}`
             : "まだ参考書が割り当てられていません。"}
         </p>
+       </div>
+       <AssignAllBooksButton studentId={id} />
       </div>
 
       {insight && (
