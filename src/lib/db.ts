@@ -673,6 +673,62 @@ export function linkStudentToUser(studentId: string, userId: string): void {
   );
 }
 
+// 生徒の追加と同時に、ログインアカウントも作る（メールアドレスを指定したときだけ）。
+// パスワードは自動で決めて、ここで一度だけ返す。保存されるのはハッシュだけ。
+export function addStudentWithLogin(
+  input: NewStudentInput,
+  login?: { email: string; passwordHash: string },
+): AddedStudentRecord {
+  if (login && getUserByEmail(login.email)) {
+    throw new Error("EMAIL_TAKEN");
+  }
+  db.exec("BEGIN");
+  try {
+    const record = addStudent(input);
+    if (login) {
+      const user = createUser({ email: login.email, passwordHash: login.passwordHash, role: "family", name: input.name });
+      linkStudentToUser(record.id, user.id);
+    }
+    db.exec("COMMIT");
+    return record;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// 講師が追加した生徒を、ログインアカウント・割り当て・学習記録ごと削除する。
+export function deleteStudentCompletely(studentId: string): void {
+  const row = db.prepare("SELECT user_id FROM students WHERE id = ?").get(studentId) as
+    | { user_id: string | null }
+    | undefined;
+  db.exec("BEGIN");
+  try {
+    for (const table of [
+      "oral_exam_attempts",
+      "oral_exam_sessions",
+      "oral_exam_mastery",
+      "oral_exam_insights",
+      "oral_exam_analyses",
+      "oral_exam_assignments",
+      "qa_history",
+    ]) {
+      db.prepare(`DELETE FROM ${table} WHERE student_id = ?`).run(studentId);
+    }
+    if (row?.user_id) {
+      db.prepare("DELETE FROM student_feedback WHERE user_id = ?").run(row.user_id);
+      db.prepare("DELETE FROM webauthn_credentials WHERE user_id = ?").run(row.user_id);
+      db.prepare("DELETE FROM announcement_reads WHERE user_id = ?").run(row.user_id);
+      db.prepare("DELETE FROM users WHERE id = ? AND role = 'family'").run(row.user_id);
+    }
+    db.prepare("DELETE FROM students WHERE id = ?").run(studentId);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export function getStudentIdForUser(userId: string): string | null {
   const row = db
     .prepare("SELECT id FROM students WHERE user_id = ?")

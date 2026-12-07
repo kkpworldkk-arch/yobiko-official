@@ -11,6 +11,8 @@ import {
 } from "@/lib/db";
 import { formatRelativeTimeJa } from "@/lib/format";
 import { getRoster } from "@/lib/roster";
+import { students as mockStudents } from "@/lib/mock-data";
+import { DeleteStudentButton } from "@/components/delete-student-button";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +54,12 @@ export default async function StudentDetailPage({
             </div>
           </div>
         </div>
-        <StatusBadge health={student.health} />
+        <div className="flex flex-col items-end gap-3">
+          <StatusBadge health={student.health} />
+          {!mockStudents.some((item) => item.id === id) && (
+            <DeleteStudentButton studentId={id} studentName={student.name} />
+          )}
+        </div>
       </header>
 
       <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -1,6 +1,9 @@
 import { demoStudent, students as mockStudents } from "@/lib/mock-data";
+import { randomBytes } from "node:crypto";
 import {
-  addStudent as dbAddStudent,
+  addStudentWithLogin,
+  deleteStudentCompletely,
+  getStudentById,
   type AddedStudentRecord,
   ensureSeeded,
   getAddedStudents,
@@ -14,6 +17,7 @@ import {
   getUnresolvedTeacherCheckCount,
 } from "@/lib/db";
 import { formatRelativeTimeJa } from "@/lib/format";
+import { hashPassword } from "@/lib/password";
 import type { NewStudentInput, Student } from "@/lib/types";
 
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
@@ -73,9 +77,49 @@ export function getRoster(): Student[] {
   return [...mockStudents, ...added].map(withLiveStats);
 }
 
-export function addStudentToRoster(input: NewStudentInput): Student {
-  const record = dbAddStudent(input);
-  return addedRecordToStudent(record);
+// 迷いやすい文字（0/O、1/l/I）を除いた、読み上げや手入力のしやすいパスワード
+const PASSWORD_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generatePassword(length = 12): string {
+  const bytes = randomBytes(length);
+  return Array.from(bytes, (b) => PASSWORD_CHARS[b % PASSWORD_CHARS.length]).join("");
+}
+
+export type AddStudentResult =
+  | { ok: true; student: Student; login?: { email: string; password: string } }
+  | { ok: false; error: string };
+
+// メールアドレスを渡すと、その生徒でログインできるアカウントも作る。パスワードは一度だけ返す。
+export function addStudentToRoster(input: NewStudentInput, email?: string): AddStudentResult {
+  const normalizedEmail = email?.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return { ok: true, student: addedRecordToStudent(addStudentWithLogin(input)) };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return { ok: false, error: "メールアドレスの形式が正しくありません。" };
+  }
+  const password = generatePassword();
+  try {
+    const record = addStudentWithLogin(input, { email: normalizedEmail, passwordHash: hashPassword(password) });
+    return { ok: true, student: addedRecordToStudent(record), login: { email: normalizedEmail, password } };
+  } catch (error) {
+    if (error instanceof Error && error.message === "EMAIL_TAKEN") {
+      return { ok: false, error: "このメールアドレスは既に使われています。" };
+    }
+    throw error;
+  }
+}
+
+// 名簿に最初から入っている生徒（デモ・審査用を含む）は消せない。講師が追加した生徒だけ削除できる。
+export function deleteAddedStudent(studentId: string): { ok: true } | { ok: false; error: string; status: number } {
+  if (mockStudents.some((student) => student.id === studentId)) {
+    return { ok: false, error: "この生徒は削除できません。", status: 400 };
+  }
+  if (!getStudentById(studentId)) {
+    return { ok: false, error: "生徒が見つかりません。", status: 404 };
+  }
+  deleteStudentCompletely(studentId);
+  return { ok: true };
 }
 
 // ダッシュボードの合計は、名簿の各生徒の実数をそのまま合算する(カード表示と必ず一致する)。

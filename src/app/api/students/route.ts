@@ -34,6 +34,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const student = addStudentToRoster({ name, grade, targetUniversity });
-  return NextResponse.json({ student });
+  const email = typeof (body as { email?: unknown })?.email === "string" ? (body as { email: string }).email : undefined;
+  const result = addStudentToRoster({ name, grade, targetUniversity }, email);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: 400 });
+  }
+  return NextResponse.json({ student: result.student, login: result.login });
 }
