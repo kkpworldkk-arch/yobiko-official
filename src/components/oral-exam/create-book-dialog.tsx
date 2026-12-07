@@ -25,10 +25,12 @@ export function CreateBookDialog() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // await のあとは event.currentTarget が null になるので、先に取っておく
+    const form = event.currentTarget;
     setIsSubmitting(true);
     setError(null);
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(form);
     const payload = {
       title: String(formData.get("title") ?? "").trim(),
       subject: String(formData.get("subject") ?? "").trim(),
@@ -45,7 +47,7 @@ export function CreateBookDialog() {
 
       const data: { book: { id: string } } = await res.json();
       setOpen(false);
-      event.currentTarget.reset();
+      form.reset();
       router.push(`/dashboard/oral-exam/books/${data.book.id}`);
       router.refresh();
     } catch {

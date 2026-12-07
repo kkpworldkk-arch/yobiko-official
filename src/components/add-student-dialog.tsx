@@ -28,10 +28,12 @@ export function AddStudentDialog({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // await のあとは event.currentTarget が null になるので、先に取っておく
+    const form = event.currentTarget;
     setIsSubmitting(true);
     setError(null);
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(form);
     const payload = {
       name: String(formData.get("name") ?? "").trim(),
       grade: String(formData.get("grade") ?? "").trim(),
@@ -52,7 +54,7 @@ export function AddStudentDialog({
 
       const data: { student: Student; login?: { email: string; password: string } } = await res.json();
       onAdded(data.student);
-      event.currentTarget.reset();
+      form.reset();
       if (data.login) {
         // パスワードはこの画面でしか見られないので、閉じずに表示する
         setCreatedLogin({ name: data.student.name, ...data.login });
