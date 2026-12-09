@@ -67,16 +67,16 @@ export function ImportBundleDialog({ bookTitles }: { bookTitles: string[] }) {
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bundle-book">参考書</Label>
             <select
               id="bundle-book"
               name="book"
               defaultValue=""
-              className="h-9 rounded-lg border border-border bg-navy-800 px-3 text-body-sm text-ivory-100"
+              className="h-9 w-full min-w-0 max-w-full truncate rounded-lg border border-border bg-navy-800 px-3 text-body-sm text-ivory-100"
             >
-              <option value="">指定しない（図の対応表を取り込むとき。黄チャート3冊もまとめて反映）</option>
+              <option value="">指定しない（図の対応表・問題の直し）</option>
               {bookTitles.map((title) => (
                 <option key={title} value={title}>{title}</option>
               ))}
@@ -84,7 +84,7 @@ export function ImportBundleDialog({ bookTitles }: { bookTitles: string[] }) {
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bundle-file">ファイル（.tar.gz）</Label>
-            <Input id="bundle-file" name="file" type="file" accept=".gz,.tgz,application/gzip" required />
+            <Input id="bundle-file" name="file" type="file" accept=".gz,.tgz,application/gzip" required className="w-full min-w-0" />
           </div>
           {log && (
             <pre
