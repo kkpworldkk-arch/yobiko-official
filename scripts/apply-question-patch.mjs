@@ -51,7 +51,7 @@ for (const patch of patches) {
 const book = bookByTitle.get(patch.book);
 if (!book) throw new Error(`参考書が見つかりません: ${patch.book}`);
 for (const item of patch.items) {
-  if (!item.type || !Number.isInteger(item.number) || !Array.isArray(item.rows) || item.rows.length === 0) {
+  if (typeof item.type !== "string" || !Number.isInteger(item.number) || !Array.isArray(item.rows) || item.rows.length === 0) {
     throw new Error(`items の形が正しくありません: ${JSON.stringify(item).slice(0, 120)}`);
   }
   const existing = findRows.all(book.id, item.type, item.number);
