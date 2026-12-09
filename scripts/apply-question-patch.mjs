@@ -9,6 +9,7 @@
 // - 同じ小問（sub が同じ行）は、ID を残したまま中身を書き換える（習熟度・回答履歴が残る）。
 // - 見つからない小問は新しい行として追加する。
 // - "fresh": true のときは、その例題の既存の行をすべて非表示にして、新しい行を追加する（中身がまるごと違っていた例題用）。
+// - 行に prompt を書かず "figures" だけ書くと、図の付け直しだけを行う。
 // - 行に "figures": ["yellow-chart/ma-082-0.png"] と書くと、その小問の図を差し替える（図の画像は取り込み済みであること）。書かない項目（speech・grading・figures）は元のまま。
 // - 並び順は、出題側が（種類・番号・小問）で並べ直すので、order_index は末尾でよい。
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
@@ -65,6 +66,7 @@ for (const item of patch.items) {
       used.add(target.id);
       plan.update.push({ id: target.id, bookId: book.id, item, row, category, label: `${item.type} ${item.number}${row.sub}` });
     } else {
+      if (row.prompt === undefined) throw new Error(`${item.type} ${item.number}${row.sub}: 見つからない小問に問題文がありません`);
       plan.insert.push({ bookId: book.id, item, row, category, label: `${item.type} ${item.number}${row.sub}` });
     }
   }
@@ -101,6 +103,7 @@ const update = db.prepare(
        category = ?, blocked = 0, question_kind = 'solve', reviewed_at = ?
    WHERE id = ?`,
 );
+const figuresOnly = db.prepare("UPDATE oral_exam_questions SET figures_json = COALESCE(?, figures_json) WHERE id = ?");
 const hide = db.prepare("UPDATE oral_exam_questions SET blocked = 1, reviewed_at = ? WHERE id = ?");
 const nextIndex = db.prepare("SELECT COALESCE(MAX(order_index), -1) + 1 AS n FROM oral_exam_questions WHERE book_id = ?");
 const insert = db.prepare(
@@ -114,6 +117,11 @@ db.exec("BEGIN IMMEDIATE");
 try {
   for (const p of plan.hide) hide.run(now, p.id);
   for (const p of plan.update) {
+    // prompt を書かない行は「図の付け直しだけ」。問題文・答え・種類などには触れない。
+    if (p.row.prompt === undefined) {
+      figuresOnly.run(figuresOrNull(p.row), p.id);
+      continue;
+    }
     update.run(p.row.prompt, p.row.answer, p.row.speech ?? null, gradingOrNull(p.row), figuresOrNull(p.row), p.category, now, p.id);
   }
   for (const p of plan.insert) {
