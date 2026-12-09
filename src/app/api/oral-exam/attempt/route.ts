@@ -18,6 +18,7 @@ import { getRoster } from "@/lib/roster";
 import { getSession } from "@/lib/session";
 import { resolveStudentIdentity } from "@/lib/student-identity";
 import type { OralExamInputMode } from "@/lib/types";
+import { stripUnderline } from "@/lib/prompt-markup";
 
 interface AttemptRequestBody {
   sessionId?: string;
@@ -127,7 +128,7 @@ export async function POST(request: NextRequest) {
       bookId: question.bookId,
       bookTitle: book?.title ?? "",
       category: question.category,
-      questionPrompt: question.prompt,
+      questionPrompt: stripUnderline(question.prompt),
       problemNumber: question.problemNumber,
       subLabel: question.subLabel,
       inputMode,

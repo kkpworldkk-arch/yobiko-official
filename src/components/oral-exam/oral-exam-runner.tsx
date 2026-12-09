@@ -26,6 +26,8 @@ import type {
   OralExamInputMode,
   OralExamMastery,
 } from "@/lib/types";
+import { UnderlinedText } from "@/components/underlined-text";
+import { stripUnderline } from "@/lib/prompt-markup";
 
 interface QueueQuestion {
   id: string;
@@ -279,7 +281,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
     revealTimeRef.current = performance.now();
     readEndTimeRef.current = null;
     firstInputTimeRef.current = null;
-    speak(question.speechText || question.prompt, () => {
+    speak(question.speechText || stripUnderline(question.prompt), () => {
       if (readEndTimeRef.current === null) readEndTimeRef.current = performance.now();
     });
   }
@@ -792,7 +794,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                                   : ""}
                               </span>
                             </span>
-                            <span className="mt-1 line-clamp-2 block break-words text-body-sm text-ivory-200 [overflow-wrap:anywhere]">{candidate.prompt}</span>
+                            <span className="mt-1 line-clamp-2 block break-words text-body-sm text-ivory-200 [overflow-wrap:anywhere]">{stripUnderline(candidate.prompt)}</span>
                           </span>
                         </button>
                       </li>
@@ -996,7 +998,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => speak(currentQuestion.speechText || currentQuestion.prompt)}
+                      onClick={() => speak(currentQuestion.speechText || stripUnderline(currentQuestion.prompt))}
                       className="h-8 gap-1.5 px-2.5 text-caption"
                     >
                       <Volume2 className="size-3.5" strokeWidth={1.75} />
@@ -1005,7 +1007,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                   </div>
                 </div>
                 <p className="mt-2 break-words text-body leading-relaxed text-ivory-100 [overflow-wrap:anywhere]">
-                  {currentQuestion.prompt}
+                  <UnderlinedText text={currentQuestion.prompt} />
                 </p>
                 {currentQuestion.figures && currentQuestion.figures.length > 0 && (
                   <div className="mt-3 space-y-2">
@@ -1167,7 +1169,7 @@ export function OralExamRunner({ mode }: { mode: "books" | "daily" }) {
                     <TabsContent value="handwriting" keepMounted>
                       <HandwritingPad
                         ref={handwritingRef}
-                        prompt={currentQuestion.prompt}
+                        prompt={stripUnderline(currentQuestion.prompt)}
                         onFirstInput={markFirstInput}
                         onInkChange={setHasDrawing}
                       />

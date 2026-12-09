@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOralExamQuestion, insertStudentFeedback, markQuestionReviewed } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { resolveStudentIdentity } from "@/lib/student-identity";
+import { stripUnderline } from "@/lib/prompt-markup";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export async function POST(
   const comment = body?.comment?.trim() ?? "";
 
   const identity = resolveStudentIdentity(session);
-  const label = `${question.category} ｜ ${question.prompt}`.slice(0, 200);
+  const label = `${question.category} ｜ ${stripUnderline(question.prompt)}`.slice(0, 200);
   const message = comment
     ? `【問題の指摘】${label}\n模範解答: ${question.modelAnswer}\n\nコメント: ${comment}`
     : `【問題の指摘】${label}\n模範解答: ${question.modelAnswer}`;

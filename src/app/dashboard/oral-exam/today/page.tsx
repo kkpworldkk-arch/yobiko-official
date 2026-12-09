@@ -4,6 +4,7 @@ import { StatTile } from "@/components/stat-tile";
 import { getTodayOralExamResults } from "@/lib/db";
 import { getRoster } from "@/lib/roster";
 import { formatRelativeTimeJa } from "@/lib/format";
+import { stripUnderline } from "@/lib/prompt-markup";
 
 // 今日の回答を毎回DBから集計するため、静的レンダリングのキャッシュを無効化する
 export const dynamic = "force-dynamic";
@@ -112,7 +113,7 @@ export default function TodayOralExamPage() {
                         {result.missed.map((item) => (
                           <li key={item.id} className="rounded-lg border border-border bg-navy-800/60 p-3">
                             <p className="text-caption text-slate-500">{item.bookTitle}</p>
-                            <p className="mt-0.5 text-body-sm text-ivory-200">{item.prompt}</p>
+                            <p className="mt-0.5 text-body-sm text-ivory-200">{stripUnderline(item.prompt)}</p>
                             {item.answerText && (
                               <p className="mt-1 text-caption text-slate-400">生徒の回答: {item.answerText}</p>
                             )}

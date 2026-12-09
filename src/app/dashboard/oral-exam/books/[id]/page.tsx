@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import type { OralExamBook, OralExamQuestionRecord, Student } from "@/lib/types";
+import { UnderlinedText } from "@/components/underlined-text";
 
 interface BookDetailResponse {
   book: OralExamBook;
@@ -461,7 +462,7 @@ export default function OralExamBookDetailPage({
                         {q.category}
                       </span>
                     )}
-                    <p className="mt-1 text-body-sm text-ivory-100">{q.prompt}</p>
+                    <p className="mt-1 text-body-sm text-ivory-100"><UnderlinedText text={q.prompt} /></p>
                     {q.modelAnswer && (
                       <p className="mt-1 text-caption text-slate-500">模範解答: {q.modelAnswer}</p>
                     )}

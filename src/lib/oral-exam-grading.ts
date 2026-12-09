@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { generateOralExamFeedback } from "@/lib/oral-exam-mock";
 import type { OralExamInputMode, OralExamQuestionRecord } from "@/lib/types";
+import { stripUnderline } from "@/lib/prompt-markup";
 
 const OralExamGradeSchema = z.object({
   transcription: z
@@ -77,7 +78,7 @@ export async function gradeOralExamAnswer(input: {
       );
       const contextLines = [
         question.category && `カテゴリ: ${question.category}`,
-        `質問: ${question.prompt}`,
+        `質問: ${stripUnderline(question.prompt)}`,
         question.modelAnswer && `模範解答（要点）:\n${question.modelAnswer}`,
         question.grading.requiredKeywords.length > 0 && `必須キーワード: ${question.grading.requiredKeywords.join(" / ")}`,
         question.grading.acceptedVariants.length > 0 && `正解として認める言い換え: ${question.grading.acceptedVariants.join(" / ")}`,
@@ -147,7 +148,7 @@ export async function gradeOralExamAnswer(input: {
   }
 
   const mock = generateOralExamFeedback({
-    question: question.prompt,
+    question: stripUnderline(question.prompt),
     answerText,
     modelAnswer: question.modelAnswer,
   });
