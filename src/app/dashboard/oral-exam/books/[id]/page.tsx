@@ -5,7 +5,10 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
+  ImageIcon,
   Loader2,
   Pencil,
   Plus,
@@ -18,6 +21,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import type { OralExamBook, OralExamQuestionRecord, Student } from "@/lib/types";
 import { UnderlinedText } from "@/components/underlined-text";
+
+// 問題文が「図」を前提にしていそうか（図を描かせる問題は除く）。図の付け忘れを探す目安。
+function looksLikeNeedsFigure(prompt: string): boolean {
+  const text = prompt.replace(/図形|図示|作図|図解|図式|図表を|グラフを(?:かけ|描け|書け)/g, "");
+  return /図|グラフ|斜線|網掛|[次右下上左]の表(?![現面彰明示記])/.test(text);
+}
+
+type FigureFilter = "all" | "with" | "without" | "suspect";
 
 interface BookDetailResponse {
   book: OralExamBook;
@@ -58,6 +69,17 @@ export default function OralExamBookDetailPage({
   });
 
   const [isDeletingBook, setIsDeletingBook] = useState(false);
+  const [figureFilter, setFigureFilter] = useState<FigureFilter>("all");
+  const [openFigureIds, setOpenFigureIds] = useState<Set<string>>(new Set());
+
+  function toggleFigures(questionId: string) {
+    setOpenFigureIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+  }
 
   function load() {
     Promise.all([
@@ -203,6 +225,19 @@ export default function OralExamBookDetailPage({
       setAssignedIds((prev) => [...prev, studentId]);
     }
   }
+
+  const figureCounts = {
+    all: questions.length,
+    with: questions.filter((q) => q.figures.length > 0).length,
+    without: questions.filter((q) => q.figures.length === 0).length,
+    suspect: questions.filter((q) => q.figures.length === 0 && looksLikeNeedsFigure(q.prompt)).length,
+  };
+  const visibleQuestions = questions.filter((q) => {
+    if (figureFilter === "with") return q.figures.length > 0;
+    if (figureFilter === "without") return q.figures.length === 0;
+    if (figureFilter === "suspect") return q.figures.length === 0 && looksLikeNeedsFigure(q.prompt);
+    return true;
+  });
 
   if (isLoading) {
     return <p className="py-16 text-center text-body-sm text-slate-500">読み込み中…</p>;
@@ -391,11 +426,37 @@ export default function OralExamBookDetailPage({
 
       <section className="rounded-xl border border-border bg-card p-6 shadow-panel">
         <h2 className="text-h3 text-ivory-100">問題一覧（{questions.length}問）</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "すべて"],
+              ["with", "図あり"],
+              ["without", "図なし"],
+              ["suspect", "図が必要そうなのに図なし"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFigureFilter(key)}
+              className={
+                figureFilter === key
+                  ? "rounded-full border border-gold-500/40 bg-gold-500/[0.12] px-3 py-1.5 text-caption text-gold-400"
+                  : "rounded-full border border-border px-3 py-1.5 text-caption text-slate-400 hover:text-ivory-200"
+              }
+            >
+              {label}（{figureCounts[key]}）
+            </button>
+          ))}
+        </div>
         <div className="mt-4 flex flex-col divide-y divide-border">
+          {questions.length > 0 && visibleQuestions.length === 0 && (
+            <p className="py-6 text-center text-body-sm text-slate-500">該当する問題はありません。</p>
+          )}
           {questions.length === 0 && (
             <p className="py-6 text-center text-body-sm text-slate-500">まだ問題がありません。</p>
           )}
-          {questions.map((q) => (
+          {visibleQuestions.map((q) => (
             <div key={q.id} className="py-4 first:pt-0 last:pb-0">
               <p className="mb-1 text-caption font-medium text-gold-400">
                 {q.problemType ? `${q.category} ${q.problemType} ` : "問題 "}{q.problemNumber ?? q.orderIndex + 1}{q.problemType === "赤文字" ? "ページ" : ""}{q.subLabel ? ` ${q.subLabel}` : ""}
@@ -465,6 +526,50 @@ export default function OralExamBookDetailPage({
                     <p className="mt-1 text-body-sm text-ivory-100"><UnderlinedText text={q.prompt} /></p>
                     {q.modelAnswer && (
                       <p className="mt-1 text-caption text-slate-500">模範解答: {q.modelAnswer}</p>
+                    )}
+                    {q.figures.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleFigures(q.id)}
+                        className="mt-2 flex items-center gap-1.5 rounded-full border border-gold-500/40 bg-gold-500/[0.12] px-2.5 py-1 text-caption text-gold-400"
+                      >
+                        <ImageIcon className="size-3.5" strokeWidth={1.75} />
+                        図 {q.figures.length}枚
+                        {openFigureIds.has(q.id) ? (
+                          <ChevronUp className="size-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <ChevronDown className="size-3.5" strokeWidth={1.75} />
+                        )}
+                      </button>
+                    ) : (
+                      looksLikeNeedsFigure(q.prompt) && (
+                        <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/5 px-2.5 py-1 text-caption text-amber-300">
+                          <ImageIcon className="size-3.5" strokeWidth={1.75} />
+                          図が必要そうなのに図なし
+                        </span>
+                      )
+                    )}
+                    {openFigureIds.has(q.id) && q.figures.length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {q.figures.map((figure) => (
+                          // タップで開いたときだけ読み込む（一覧が重くならないように）
+                          <a
+                            key={figure}
+                            href={`/api/oral-exam/figures/${figure}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block overflow-hidden rounded-md bg-white p-2"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`/api/oral-exam/figures/${figure}`}
+                              alt="問題の図"
+                              loading="lazy"
+                              className="mx-auto max-h-64 w-auto max-w-full object-contain"
+                            />
+                          </a>
+                        ))}
+                      </div>
                     )}
                   </div>
                   <div className="flex shrink-0 gap-1.5">
